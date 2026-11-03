@@ -3,6 +3,22 @@
 Format lose nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 Bis 1.0 kann sich alles ändern.
 
+## 0.38.0 – 2026-11-03
+
+### Export folgt Backend 4.8.6: Blättertaste auf Unterseiten und dynamische Namen bleiben erhalten
+
+nspanel-lovelace-ui 4.8.6 hat zwei Dinge zurückgebracht, die der Export bisher verworfen hat. Erstens
+wertet das Backend `navItem2` auf **Unterseiten** wieder aus (`HACard.navigation_entities` in
+`ha_cards.py`: die rechte Taste einer versteckten Karte). Der Export lässt `navItem2` auf
+`hiddenCards` deshalb jetzt stehen, statt es mit der Warnung „entfällt“ zu entfernen; auf normalen
+Karten und für `navItem1` bleibt es beim Wegfallen samt Hinweis. Zweitens rendert das Backend Templates
+im Feld `name` wieder, sofern sie mit `ha:` beginnen. `name` gehört deshalb jetzt zu den Feldern, die beim
+Export das Präfix bekommen und es beim Rücklesen wieder verlieren; die Warnung „der Name erscheint
+wörtlich“ ist entfallen.
+
+`tests/test_panels_export.py` und `tests/test_panels_backend.py` halten beides fest, einschließlich des
+Rundlaufs Datei → Modell → Datei für eine Unterseite mit `navItem2` und Namens-Template.
+
 ## 0.37.0 – 2026-10-28
 
 ### Das neue Backend direkt bedienen: Option „Backend: standalone“

@@ -198,3 +198,31 @@ def test_yaml_text_hat_kopf_und_hinweise_und_ist_ladbar():
     geladen = yaml.safe_load(text)
     assert list(geladen) == ["nspanels"]
     assert len(warnings) >= 4
+
+
+def test_navitem2_auf_unterseite_bleibt():
+    """Backend 4.8.6: navItem2 auf hiddenCards ist wieder wirksam (rechte Taste der Unterseite)."""
+    model = {"global": {}, "cards": [{"type": "cardGrid", "entities": []}],
+             "hiddenCards": [{"type": "cardGrid", "key": "a", "title": "A", "entities": [],
+                              "navItem2": {"entity": "navigate.b", "icon": "arrow-right"}}]}
+    panel, warnings = _panel(model)
+    assert panel["hiddenCards"][0]["navItem2"] == {"entity": "navigate.b", "icon": "arrow-right"}
+    assert not any("navItem2" in w for w in warnings)
+
+
+def test_navitem2_auf_normaler_karte_entfaellt():
+    model = {"global": {}, "cards": [{"type": "cardGrid", "title": "K", "entities": [],
+                                      "navItem2": {"entity": "navigate.b"}}]}
+    panel, warnings = _panel(model)
+    assert "navItem2" not in panel["cards"][0]
+    assert any("navItem2" in w for w in warnings)
+
+
+def test_name_template_bekommt_praefix():
+    """Backend 4.8.6: dynamische Namen mit ha: werden gerendert – keine Warnung mehr."""
+    model = {"global": {}, "cards": [{"type": "cardEntities", "entities": [
+        {"entity": "sensor.a", "name": "{{ states('sensor.b') }}"}]}]}
+    panel, warnings = _panel(model)
+    assert panel["cards"][0]["entities"][0]["name"] == "ha:{{ states('sensor.b') }}"
+    assert not any("name" in w for w in warnings)
+

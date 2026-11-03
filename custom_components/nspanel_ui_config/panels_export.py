@@ -14,10 +14,14 @@ Jede Umsetzregel steht mit ihrem Beleg im Backend-Quelltext (Stand v4.8.4, Verze
 * Kartentypen: ``config_manager.py:14`` kennt ``cardEntities, cardGrid, cardQR, cardPower,
   cardMedia, cardThermo, cardAlarm, cardUnlock``. ``cardGrid2`` ist kein Typ mehr — ``cardGrid``
   schaltet ab 7 Einträgen von selbst um (``docs/cards.md:35``). ``cardChart`` gibt es dort nicht.
-* ``navItem1``/``navItem2`` und ``cooldown`` kommen im neuen Backend nirgends vor (nur noch in
-  ``docs/legacy-subpages.md``); sie würden nichts tun und fallen hier weg.
+* ``navItem1`` und ``cooldown`` kommen im neuen Backend nirgends vor (nur noch in
+  ``docs/legacy-subpages.md``); sie würden nichts tun und fallen hier weg. ``navItem2`` auf
+  **Unterseiten** (``hiddenCards``) wertet das Backend seit 4.8.6 wieder aus (``ha_cards.py``,
+  ``HACard.navigation_entities``: rechte Taste einer versteckten Karte) – dort bleibt es stehen,
+  auf normalen Karten entfällt es weiterhin.
 * Templates werden nur mit Präfix ``ha:`` ausgewertet — ``docs/entities.md`` „Template-based
-  values": ``icon``, ``color``, ``value``, ``qrCode``; der Code dazu in ``ha_cards.py:81-86,307,390``.
+  values": ``icon``, ``color``, ``value``, ``qrCode``; seit 4.8.6 auch ``name`` („dynamic entity
+  names“, ``HAEntity.prerender``/``render`` prüfen ``startswith("ha:")`` für name/icon/color).
 * ``state``, ``state_not``, ``state_template``, ``action_name``, ``berryURL``,
   ``dateAdditionalTemplate``, ``timeAdditionalTemplate``: „retained, but unsupported by the add-on
   runtime" (``config_manager.py:196``). Bleiben stehen, wirken aber nicht.
@@ -79,7 +83,7 @@ RETAINED_UNSUPPORTED: frozenset[str] = frozenset(
 WEATHER_REVIEW_KEYS: frozenset[str] = frozenset({"weatherUnit", "forecastSkip"})
 
 # Felder, in denen das neue Backend Templates nur mit Präfix ``ha:`` rendert.
-TEMPLATE_PREFIX_FIELDS: tuple[str, ...] = ("icon", "color", "value", "qrCode")
+TEMPLATE_PREFIX_FIELDS: tuple[str, ...] = ("name", "icon", "color", "value", "qrCode")
 
 # Reihenfolge der Panel-Keys in der Ausgabe (docs/config-overview.md), Unbekanntes folgt dahinter.
 PANEL_FIELD_ORDER: tuple[str, ...] = (
@@ -153,11 +157,6 @@ class _Export:
         for field in TEMPLATE_PREFIX_FIELDS:
             if field in out:
                 out[field] = self._prefix_field(out[field])
-        if _is_template(out.get("name")):
-            self.warn(
-                f"{wo}: Template im Feld 'name' ({out.get('entity')}) – das neue Backend rendert "
-                "Templates nur in icon, color, value und qrCode; der Name erscheint wörtlich."
-            )
         for key in sorted(RETAINED_UNSUPPORTED & set(out)):
             self.warn(
                 f"{wo}: '{key}' an {out.get('entity')} bleibt stehen, wird im neuen Backend aber "
@@ -200,9 +199,13 @@ class _Export:
                         f"{stelle}: Kartentyp '{value}' gibt es im neuen Backend nicht – die Karte "
                         "wird dort abgelehnt und muss entfernt oder ersetzt werden."
                     )
+            if key == "navItem2" and wo == "Unterseite" and isinstance(value, dict):
+                out[key] = self.entity(value, f"{stelle} navItem2")   # seit Backend 4.8.6 wieder wirksam
+                continue
             if key in ("navItem1", "navItem2"):
                 self.warn(
-                    f"{stelle}: '{key}' entfällt – eigene Blättertasten kennt das neue Backend nicht."
+                    f"{stelle}: '{key}' entfällt – das neue Backend kennt eigene Blättertasten nur als "
+                    "navItem2 auf Unterseiten (ab 4.8.6)."
                 )
                 continue
             if key == "cooldown":
@@ -411,7 +414,7 @@ def _card_back(card: Any, temp_unit: Any = None) -> Any:
             key = "supportedModes"
         if key == "qrCode":
             value = _strip_prefix(value)
-        if key in ("statusIcon1", "statusIcon2"):
+        if key in ("statusIcon1", "statusIcon2", "navItem2"):
             value = _entity_back(value)
         if key == "entities" and isinstance(value, list):
             value = [_entity_back(e) for e in value]

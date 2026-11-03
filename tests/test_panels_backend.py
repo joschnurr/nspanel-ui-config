@@ -150,3 +150,30 @@ def test_preview_entspricht_dem_was_geschrieben_wuerde(tmp_path):
     text, _ = panels_export.preview_panels_yaml(model, str(ziel), "kueche")
     panels_export.write_panels_yaml(model, str(ziel), "kueche")
     assert ziel.read_text(encoding="utf-8") == text
+
+
+def test_rundlauf_navitem2_und_name_template():
+    yaml_text = """
+nspanels:
+  p:
+    panelRecvTopic: a/RESULT
+    panelSendTopic: a/CustomSend
+    locale: de_DE
+    timeFormat: "%H:%M"
+    dateFormat: full
+    screensaver: {entities: []}
+    cards: [{type: cardGrid, entities: []}]
+    hiddenCards:
+      - type: cardGrid
+        key: x
+        navItem2: {entity: navigate.y, icon: "ha:{{ 'mdi:arrow-right' }}"}
+        entities:
+          - entity: sensor.t
+            name: "ha:{{ states('sensor.n') }}"
+"""
+    model = importer.parse_apps_yaml(yaml_text, "p")
+    hc = model["hiddenCards"][0]
+    assert hc["entities"][0]["name"] == "{{ states('sensor.n') }}"
+    neu, _ = panels_export.build_panels_dict(model, "p")
+    assert neu["nspanels"]["p"]["hiddenCards"] == yaml.safe_load(yaml_text)["nspanels"]["p"]["hiddenCards"]
+

@@ -394,13 +394,14 @@ Doku (`docs/entities.md`, `docs/config-migration-standalone.md`) abgelesen und i
 | `temperatureUnit` je Karte | `temp_unit` am Panel | gemischte Einheiten werden gemeldet, die erste gewinnt |
 | `cardGrid2` | `cardGrid` | das Backend schaltet ab 7 Einträgen von selbst um |
 | `screensaver.alternativeLayout: true` | `type: screensaver2` | |
-| Templates in `icon`, `color`, `value`, `qrCode` | Präfix `ha:` **am Anfang** | ohne Präfix – oder mit einem mitten im String wie bei `<I>mdi:…</I> ha:{{ … }}` – erschiene der Jinja-Text wörtlich |
+| Templates in `name`, `icon`, `color`, `value`, `qrCode` | Präfix `ha:` **am Anfang** | ohne Präfix – oder mit einem mitten im String wie bei `<I>mdi:…</I> ha:{{ … }}` – erschiene der Jinja-Text wörtlich |
 | Legacy-Wetter `entity` der Ruheanzeige | `entities`-Liste | Vorhersagetage (`day`/`hour`) dort prüfen |
-| `navItem1`/`navItem2`, `cooldown`, `quiet` | entfallen | gemeldet |
+| `navItem1`, `navItem2` auf normalen Karten, `cooldown`, `quiet` | entfallen | gemeldet |
+| `navItem2` auf Unterseiten (`hiddenCards`) | bleibt | ab Backend 4.8.6 wieder wirksam |
 | `sunrise`/`sunset` im Helligkeitsplan | `07:00`/`19:00` | gemeldet – das Backend erlaubt nur feste Zeiten oder einen Sensor |
 | `cardChart` | bleibt | gemeldet – das Backend lehnt die Karte ab |
 | `state`, `state_not`, `state_template`, `berryURL`, `…AdditionalTemplate` | bleiben | gemeldet – „retained, but unsupported" |
-| `service.`-Einträge, Template im `name` | bleiben | gemeldet |
+| `service.`-Einträge | bleiben | gemeldet |
 
 Jeder Hinweis steht im Dialog **und** als Kommentar im Kopf der Datei, damit er beim Einspielen
 nicht verlorengeht. Die Belege zu jeder Regel (Datei und Zeile im Backend) stehen im Modulkopf von
