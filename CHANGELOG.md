@@ -3,6 +3,31 @@
 Format lose nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 Bis 1.0 kann sich alles ändern.
 
+## 0.39.0 – 2026-12-06
+
+### Export folgt Backend 4.8.14: Navigation, Sonnenzeiten, Bedingungen und Service-Knöpfe bleiben erhalten
+
+nspanel-lovelace-ui 4.8.12 und 4.8.14 haben vieles aus dem AppDaemon-Backend zurückgebracht, das der Export
+bis 0.38 verworfen oder verbogen hat. Im Standalone-Modus war das mehr als ein Schönheitsfehler: jedes
+**panels.yaml schreiben** hat die Verluste direkt in die Datei des Backends geschrieben – auch über das, was
+man zwischendurch im Web-Editor des Backends eingetragen hatte. Geprüft am Quelltext von v4.8.14
+(`ha_cards.py`, `ha_control.py`, `panel.py`, `libs/brightness.py`, `config_manager.py`) und dessen Doku:
+
+- **`navItem1`/`navItem2` bleiben auf allen Karten stehen.** Seit 4.8.14 ersetzen sie auf Hauptkarten die
+  Blättertasten (`HACard.gen_nav`), samt `status` und zustandsabhängigen Symbolen; auf Unterseiten ersetzt
+  `navItem1` die Zurück-Taste. Templates darin bekommen wie überall das `ha:`-Präfix, beim Rücklesen
+  verlieren sie es wieder – jetzt auch bei `navItem1`.
+- **`sunrise`/`sunset` im Helligkeitsplan bleiben**, auch mit Versatz wie `"sunset + 1:00:00"`. Bisher
+  wurden sie durch 07:00/19:00 ersetzt. Gemeldet wird nur noch eine Zeit, die das Backend ablehnen würde.
+- **`state`, `state_not`, `state_template`, `timeAdditionalTemplate`/`dateAdditionalTemplate` und
+  `service.`-Einträge** laufen ohne Warnung durch – sie wirken wieder wie unter AppDaemon. Ein
+  `service.`-Eintrag, der nicht die Form `service.<domain>.<action>` hat, wird gemeldet, weil das Backend
+  ihn nur mit einem Log-Fehler quittiert. Weiter gemeldet werden `berryURL` und `action_name`.
+
+`tests/test_panels_export.py` und `tests/test_panels_backend.py` halten das neue Verhalten fest,
+einschließlich des Rundlaufs Datei → Modell → Datei für eine Hauptkarte mit `navItem1` und Sonnenzeiten
+mit Versatz.
+
 ## 0.38.0 – 2026-11-03
 
 ### Export folgt Backend 4.8.6: Blättertaste auf Unterseiten und dynamische Namen bleiben erhalten

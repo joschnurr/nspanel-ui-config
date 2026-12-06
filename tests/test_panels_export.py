@@ -1,7 +1,7 @@
 """Export als panels.yaml für das neue nspanel-lovelace-ui-Backend (Add-on/Standalone ab v4.8.0).
 
-Jeder Test steht für eine Regel, die am 27.10.2026 gegen den Backend-Quelltext v4.8.4 geprüft
-wurde (Belege in ``panels_export.py``). Die Fixture ist dieselbe wie beim Round-Trip, enthält also
+Jeder Test steht für eine Regel, die gegen den Backend-Quelltext geprüft wurde – zuerst am
+27.10.2026 an v4.8.4, nachgezogen am 06.12.2026 an v4.8.14 (Belege in ``panels_export.py``). Die Fixture ist dieselbe wie beim Round-Trip, enthält also
 Sonnenzeiten im Helligkeitsplan, Templates ohne Präfix, navItem, cardGrid2-nahe Fälle und ein
 Legacy-Wetter-``entity`` neben einer ``entities``-Liste – genau die Stellen, an denen der
 Umstieg ohne Hilfe schiefgeht.
@@ -60,12 +60,34 @@ def test_strftime_datum_ohne_babel_wird_full():
     assert any("strftime" in w for w in warnings)
 
 
-def test_sonnenzeiten_werden_ersetzt_und_gemeldet():
-    """Helligkeitsplan: sunrise/sunset sind im neuen Backend nicht erlaubt (Doku Migration, Z. 52)."""
+def test_sonnenzeiten_bleiben_ohne_hinweis():
+    """Backend 4.8.12: sunrise/sunset im Helligkeitsplan wirken wieder (libs/brightness.py SUN_EVENT).
+
+    Bis 0.38 wurden sie durch 07:00/19:00 ersetzt – im Standalone-Modus also bei jedem Schreiben in der
+    Datei des Backends überschrieben.
+    """
+    vorher = [e["time"] for e in _modell()["global"]["sleepBrightness"]]
     panel, warnings = _panel()
-    zeiten = [e["time"] for e in panel["sleepBrightness"]]
-    assert zeiten == ["07:00", "19:00"]
-    assert sum("sunrise" in w or "sunset" in w for w in warnings) == 2
+    assert [e["time"] for e in panel["sleepBrightness"]] == vorher
+    assert any(z.startswith("sun") for z in vorher)
+    assert not any("sleepBrightness" in w for w in warnings)
+
+
+def test_sonnenzeit_mit_versatz_bleibt():
+    """``"sunset + 1:00:00"`` und ``"sunrise - 0:30"`` nimmt das Backend an (docs/config-overview.md)."""
+    model = {"global": {"sleepBrightness": [{"time": "sunset + 1:00:00", "value": 1},
+                                            {"time": "sunrise - 0:30", "value": 20}]},
+             "cards": [{"type": "cardGrid", "entities": []}]}
+    panel, warnings = _panel(model)
+    assert [e["time"] for e in panel["sleepBrightness"]] == ["sunset + 1:00:00", "sunrise - 0:30"]
+    assert not warnings
+
+
+def test_ungueltige_zeit_wird_gemeldet():
+    model = {"global": {"sleepBrightness": [{"time": "mittags", "value": 1}]},
+             "cards": [{"type": "cardGrid", "entities": []}]}
+    _, warnings = _panel(model)
+    assert any("mittags" in w for w in warnings)
 
 
 def test_templates_bekommen_ha_praefix():
@@ -94,14 +116,14 @@ def test_praefix_ist_idempotent():
     assert "ha:ha:" not in panel2["cards"][0]["entities"][0]["value"]
 
 
-def test_navitem_und_cooldown_entfallen_mit_hinweis():
-    """Beides kommt im neuen Backend nirgends vor (grep mqtt-manager, 27.10.2026)."""
+def test_navitem1_bleibt_cooldown_entfaellt():
+    """navItem1 wirkt seit 4.8.14 auf allen Karten; cooldown kommt im Backend nirgends vor."""
     model = _modell()
     model["cards"][1]["extra"] = {"cooldown": 5}
     panel, warnings = _panel(model)
     heizung = next(c for c in panel["cards"] if c.get("key") == "heizung")
-    assert "navItem1" not in heizung and "cooldown" not in heizung
-    assert any("navItem1" in w for w in warnings)
+    assert "navItem1" in heizung and "cooldown" not in heizung
+    assert not any("navItem1" in w for w in warnings)
     assert any("cooldown" in w for w in warnings)
 
 
@@ -172,14 +194,53 @@ def test_alternative_layout_wird_screensaver2():
     assert any("screensaver2" in w for w in warnings)
 
 
-def test_unsupported_entityfelder_bleiben_mit_hinweis():
-    """state/state_not/state_template bleiben stehen (``retained``), aber mit Warnung."""
+def test_bedingte_entityfelder_bleiben_ohne_hinweis():
+    """state/state_not/state_template wirken seit 4.8.12 wieder (ha_cards.py, HAEntity.render)."""
     panel, warnings = _panel()
     zukunft = next(c for c in panel["cards"] if c.get("title") == "Zukunft")
     fan = next(e for e in zukunft["entities"] if e["entity"] == "fan.ceiling")
     assert fan["state_not"] == "unavailable"
-    assert any("state_not" in w for w in warnings)
-    assert any("state_template" in w for w in warnings)
+    assert not any("state_not" in w or "state_template" in w for w in warnings)
+
+
+def test_state_template_bekommt_kein_praefix():
+    """Das Backend liest state_template immer als Template, ein ha: ist dort nicht nötig."""
+    model = {"global": {}, "cards": [{"type": "cardEntities", "entities": [
+        {"entity": "light.a", "state_template": "{{ is_state('sun.sun', 'above_horizon') }}"}]}]}
+    panel, _ = _panel(model)
+    assert panel["cards"][0]["entities"][0]["state_template"].startswith("{{")
+
+
+def test_zusatzzeilen_ohne_hinweis():
+    model = {"global": {"timeAdditionalTemplate": "{{ states('sensor.t') }}"},
+             "cards": [{"type": "cardGrid", "entities": []}]}
+    panel, warnings = _panel(model)
+    assert panel["timeAdditionalTemplate"] == "{{ states('sensor.t') }}"
+    assert not warnings
+
+
+def test_berryurl_bleibt_mit_hinweis():
+    model = {"global": {"berryURL": "http://x"}, "cards": [{"type": "cardGrid", "entities": []}]}
+    panel, warnings = _panel(model)
+    assert panel["berryURL"] == "http://x"
+    assert any("berryURL" in w for w in warnings)
+
+
+def test_service_eintrag_bleibt():
+    """service.<domain>.<action> wirkt seit 4.8.12 wieder (ha_control.button_press)."""
+    eintrag = {"entity": "service.water_heater.set_operation_mode",
+               "data": {"entity_id": "water_heater.boiler", "operation_mode": "electric"}}
+    model = {"global": {}, "cards": [{"type": "cardEntities", "entities": [eintrag]}]}
+    panel, warnings = _panel(model)
+    assert panel["cards"][0]["entities"][0] == eintrag
+    assert not warnings
+
+
+def test_service_eintrag_ohne_aktion_wird_gemeldet():
+    model = {"global": {}, "cards": [{"type": "cardEntities", "entities": [
+        {"entity": "service.script"}]}]}
+    _, warnings = _panel(model)
+    assert any("service.<domain>.<action>" in w for w in warnings)
 
 
 def test_modell_bleibt_unveraendert():
@@ -210,12 +271,20 @@ def test_navitem2_auf_unterseite_bleibt():
     assert not any("navItem2" in w for w in warnings)
 
 
-def test_navitem2_auf_normaler_karte_entfaellt():
+def test_navitems_auf_normaler_karte_bleiben():
+    """Backend 4.8.14: navItem1/navItem2 ersetzen auf Hauptkarten die Blättertasten (docs/cards.md),
+    samt ``status`` und zustandsabhängigen Symbolen; Templates darin bekommen das Präfix."""
+    nav1 = {"entity": "navigate.alarm", "status": "alarm_control_panel.house",
+            "icon": {"armed_night": "mdi:weather-night", "disarmed": "mdi:shield-off-outline"}}
     model = {"global": {}, "cards": [{"type": "cardGrid", "title": "K", "entities": [],
-                                      "navItem2": {"entity": "navigate.b"}}]}
+                                      "navItem1": nav1,
+                                      "navItem2": {"entity": "navigate.b",
+                                                   "color": "{{ [255, 0, 0] }}"}}]}
     panel, warnings = _panel(model)
-    assert "navItem2" not in panel["cards"][0]
-    assert any("navItem2" in w for w in warnings)
+    karte = panel["cards"][0]
+    assert karte["navItem1"] == nav1
+    assert karte["navItem2"] == {"entity": "navigate.b", "color": "ha:{{ [255, 0, 0] }}"}
+    assert not any("navItem" in w for w in warnings)
 
 
 def test_name_template_bekommt_praefix():

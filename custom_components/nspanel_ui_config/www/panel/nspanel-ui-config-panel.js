@@ -4836,7 +4836,7 @@ class NsPanelUiConfigPanel extends PanelBase {
    * Export als `panels.yaml` für das **neue** nspanel-lovelace-ui-Backend (Add-on bzw. Standalone-
    * Container, ab Upstream 4.8.0 – das AppDaemon-Backend ist dort abgekündigt). Reine Ansicht mit
    * Download: geschrieben wird nichts, denn wohin die Datei gehört, weiß nur das neue Backend.
-   * Die Hinweise sagen, was auf dem Weg verloren geht (navItem, Sonnenzeiten, cardGrid2 …) –
+   * Die Hinweise sagen, was auf dem Weg verloren geht oder nachzuarbeiten ist (cooldown, cardGrid2, cardChart …) –
    * dieselbe Liste steht auch als Kommentar im Kopf der Datei.
    */
   async _openPanelsExportDialog() {

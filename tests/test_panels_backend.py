@@ -177,3 +177,30 @@ nspanels:
     neu, _ = panels_export.build_panels_dict(model, "p")
     assert neu["nspanels"]["p"]["hiddenCards"] == yaml.safe_load(yaml_text)["nspanels"]["p"]["hiddenCards"]
 
+
+def test_rundlauf_navitem1_auf_hauptkarte():
+    """Backend 4.8.14: navItem1 auf einer Hauptkarte übersteht Datei → Modell → Datei unverändert."""
+    yaml_text = """
+nspanels:
+  p:
+    panelRecvTopic: a/RESULT
+    panelSendTopic: a/CustomSend
+    locale: de_DE
+    timeFormat: "%H:%M"
+    dateFormat: full
+    sleepBrightness:
+      - {time: "sunrise - 0:30", value: 20}
+      - {time: sunset, value: 1}
+    screensaver: {entities: []}
+    cards:
+      - type: cardGrid
+        navItem1: {entity: navigate.y, icon: "ha:{{ 'mdi:arrow-left' }}"}
+        entities: []
+"""
+    model = importer.parse_apps_yaml(yaml_text, "p")
+    assert model["cards"][0]["navItem1"]["icon"] == "{{ 'mdi:arrow-left' }}"
+    neu, warnings = panels_export.build_panels_dict(model, "p")
+    quelle = yaml.safe_load(yaml_text)["nspanels"]["p"]
+    assert neu["nspanels"]["p"]["cards"] == quelle["cards"]
+    assert neu["nspanels"]["p"]["sleepBrightness"] == quelle["sleepBrightness"]
+    assert not warnings
