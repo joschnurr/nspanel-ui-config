@@ -350,7 +350,7 @@ Standalone-Container ein gemeinsamer Mount), **Panel-Name** = der Schlüssel unt
 So lassen sich beide Editoren nebeneinander benutzen: der des Backends für schnelle Eingriffe, dieser für
 Vorschau, Kapazitätsprüfung, Entity-Picker und Navigationsbaum. Was der eine nicht kennt, lässt der andere
 in Ruhe. Die Grenzen des Übersetzens stehen in der Tabelle des nächsten Abschnitts – was der Export
-entfernt (navItem, Sonnenzeiten …), kommt beim Zurücklesen nicht wieder.
+entfernt (`cooldown`, `quiet`), kommt beim Zurücklesen nicht wieder.
 
 ## Export für das neue Backend (panels.yaml)
 
@@ -380,7 +380,7 @@ hängt an der Installation des neuen Backends, und die Verbindungsdaten im Kopf 
 der Editor nicht – sie stehen als auskommentierte Platzhalter da und sind von Hand zu ergänzen.
 
 Der Export ist eine Übersetzung, kein Umbau: das Modell im Editor bleibt, wie es ist. Die Regeln sind
-aus dem Quelltext des neuen Backends (Stand 4.8.4, `config_manager.py`, `ha_cards.py`) und seiner
+aus dem Quelltext des neuen Backends (Stand 4.8.14, `config_manager.py`, `ha_cards.py`, `libs/brightness.py`) und seiner
 Doku (`docs/entities.md`, `docs/config-migration-standalone.md`) abgelesen und in
 `tests/test_panels_export.py` festgehalten:
 
@@ -396,12 +396,12 @@ Doku (`docs/entities.md`, `docs/config-migration-standalone.md`) abgelesen und i
 | `screensaver.alternativeLayout: true` | `type: screensaver2` | |
 | Templates in `name`, `icon`, `color`, `value`, `qrCode` | Präfix `ha:` **am Anfang** | ohne Präfix – oder mit einem mitten im String wie bei `<I>mdi:…</I> ha:{{ … }}` – erschiene der Jinja-Text wörtlich |
 | Legacy-Wetter `entity` der Ruheanzeige | `entities`-Liste | Vorhersagetage (`day`/`hour`) dort prüfen |
-| `navItem1`, `navItem2` auf normalen Karten, `cooldown`, `quiet` | entfallen | gemeldet |
-| `navItem2` auf Unterseiten (`hiddenCards`) | bleibt | ab Backend 4.8.6 wieder wirksam |
-| `sunrise`/`sunset` im Helligkeitsplan | `07:00`/`19:00` | gemeldet – das Backend erlaubt nur feste Zeiten oder einen Sensor |
+| `navItem1`, `navItem2` (alle Karten, auch mit `status` und Zustands-Symbolen) | bleiben | ab Backend 4.8.14 auf Hauptkarten wirksam, auf Unterseiten ab 4.8.6/4.8.12 |
+| `cooldown`, `quiet` | entfallen | gemeldet |
+| `sunrise`/`sunset` im Helligkeitsplan, auch mit Versatz (`sunset + 1:00:00`) | bleibt | ab Backend 4.8.12; andere Zeitangaben werden gemeldet |
 | `cardChart` | bleibt | gemeldet – das Backend lehnt die Karte ab |
-| `state`, `state_not`, `state_template`, `berryURL`, `…AdditionalTemplate` | bleiben | gemeldet – „retained, but unsupported" |
-| `service.`-Einträge | bleiben | gemeldet |
+| `state`, `state_not`, `state_template`, `…AdditionalTemplate`, `service.<domain>.<action>` | bleiben | ab Backend 4.8.12 wieder wirksam; `state_template` und die Zusatzzeilen ohne `ha:` |
+| `berryURL`, `action_name` | bleiben | gemeldet – „retained, but unsupported" |
 
 Jeder Hinweis steht im Dialog **und** als Kommentar im Kopf der Datei, damit er beim Einspielen
 nicht verlorengeht. Die Belege zu jeder Regel (Datei und Zeile im Backend) stehen im Modulkopf von

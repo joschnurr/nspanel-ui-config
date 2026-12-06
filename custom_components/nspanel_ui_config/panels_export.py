@@ -7,26 +7,29 @@ Home-Assistant-Add-on bzw. derselbe Code als eigenständiger Container
 nicht ganz. Dieses Modul schreibt das Modell des Editors in genau diese Form und sagt dabei, was
 unterwegs verloren geht oder nachgearbeitet werden muss.
 
-Jede Umsetzregel steht mit ihrem Beleg im Backend-Quelltext (Stand v4.8.4, Verzeichnis
-``nspanel-lovelace-ui/rootfs/usr/bin/mqtt-manager/``) oder in dessen Doku (``docs/``), geprüft am
-27.10.2026:
+Jede Umsetzregel steht mit ihrem Beleg im Backend-Quelltext (Stand v4.8.14, Verzeichnis
+``nspanel-lovelace-ui/rootfs/usr/bin/mqtt-manager/``) oder in dessen Doku (``docs/``), zuerst geprüft
+am 27.10.2026 an v4.8.4, nachgezogen am 06.12.2026 an v4.8.14:
 
 * Kartentypen: ``config_manager.py:14`` kennt ``cardEntities, cardGrid, cardQR, cardPower,
   cardMedia, cardThermo, cardAlarm, cardUnlock``. ``cardGrid2`` ist kein Typ mehr — ``cardGrid``
   schaltet ab 7 Einträgen von selbst um (``docs/cards.md:35``). ``cardChart`` gibt es dort nicht.
-* ``navItem1`` und ``cooldown`` kommen im neuen Backend nirgends vor (nur noch in
-  ``docs/legacy-subpages.md``); sie würden nichts tun und fallen hier weg. ``navItem2`` auf
-  **Unterseiten** (``hiddenCards``) wertet das Backend seit 4.8.6 wieder aus (``ha_cards.py``,
-  ``HACard.navigation_entities``: rechte Taste einer versteckten Karte) – dort bleibt es stehen,
-  auf normalen Karten entfällt es weiterhin.
+* ``navItem1`` und ``navItem2`` wertet das Backend seit 4.8.14 auf **allen** Karten aus
+  (``ha_cards.py``, ``HACard.navigation_item``/``gen_nav``; ``docs/cards.md``: „On main cards,
+  navItem1 and navItem2 override the left and right buttons independently“), auf Unterseiten
+  ersetzt ``navItem1`` die Zurück-Taste. Beide bleiben deshalb überall stehen. ``cooldown`` kommt
+  im neuen Backend nirgends vor und fällt weg.
 * Templates werden nur mit Präfix ``ha:`` ausgewertet — ``docs/entities.md`` „Template-based
   values": ``icon``, ``color``, ``value``, ``qrCode``; seit 4.8.6 auch ``name`` („dynamic entity
   names“, ``HAEntity.prerender``/``render`` prüfen ``startswith("ha:")`` für name/icon/color).
-* ``state``, ``state_not``, ``state_template``, ``action_name``, ``berryURL``,
-  ``dateAdditionalTemplate``, ``timeAdditionalTemplate``: „retained, but unsupported by the add-on
-  runtime" (``config_manager.py:196``). Bleiben stehen, wirken aber nicht.
-* Helligkeitspläne: nur ``"HH:MM"``/``"HH:MM:SS"``, „Sunrise/sunset expressions are not
-  supported" (``docs/config-migration-standalone.md:52``).
+* ``state``, ``state_not``, ``state_template`` (``ha_cards.py``, ``HAEntity.render``), ``service.``-
+  Einträge (``ha_control.button_press``) und ``dateAdditionalTemplate``/``timeAdditionalTemplate``
+  (``panel.py``, ``additional_text``) wirken seit 4.8.12 wieder wie unter AppDaemon
+  (``docs/config-migration-standalone.md:52``). ``state_template`` und die Zusatzzeilen werden ohne
+  Präfix als Template gelesen. Nur ``berryURL`` und ``action_name`` sind weiter „retained, but
+  unsupported by the add-on runtime" (``config_manager.py:195``).
+* Helligkeitspläne: ``"HH:MM"``/``"HH:MM:SS"`` sowie ``sunrise``/``sunset`` mit optionalem Versatz
+  (``"sunset + 1:00:00"``), ``libs/brightness.py`` ``SUN_EVENT``; seit 4.8.12.
 * Umbenennungen, wie sie der Importer des Backends selbst vornimmt (``config_manager.py``,
   ``import_yaml``): ``timezone``→``timeZone``, ``dateFormatBabel``→``dateFormat``,
   ``featureExperimentalSliders``→``featExperimentalSliders``, ``screensaver.defaultCard``→
@@ -73,11 +76,8 @@ GLOBAL_RENAMES: dict[str, str] = {
     "featureExperimentalSliders": "featExperimentalSliders",
 }
 
-# Keys, die das neue Backend zwar behält, aber nicht auswertet (config_manager.py:196).
-RETAINED_UNSUPPORTED: frozenset[str] = frozenset(
-    {"berryURL", "dateAdditionalTemplate", "timeAdditionalTemplate", "state", "state_not",
-     "state_template", "action_name"}
-)
+# Keys, die das neue Backend zwar behält, aber nicht auswertet (config_manager.py:195, Stand 4.8.14).
+RETAINED_UNSUPPORTED: frozenset[str] = frozenset({"berryURL", "action_name"})
 
 # Wetter-Keys, die beibehalten werden, aber nach der Migration geprüft werden sollen.
 WEATHER_REVIEW_KEYS: frozenset[str] = frozenset({"weatherUnit", "forecastSkip"})
@@ -93,11 +93,10 @@ PANEL_FIELD_ORDER: tuple[str, ...] = (
     "featExperimentalSliders", "defaultCard",
 )
 
-# Ersatzzeiten für sunrise/sunset – bewusst grob, damit der Hinweis nicht überlesen wird.
-SUN_FALLBACK: dict[str, str] = {"sunrise": "07:00", "sunset": "19:00"}
-
 _TEMPLATE_RE = re.compile(r"\{\{|\{%")
-_TIME_RE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?$")
+# Zeitangaben, die libs/brightness.py (4.8.14) annimmt: CLOCK bzw. SUN_EVENT mit optionalem Versatz.
+_CLOCK = r"\d{1,2}:\d{2}(?::\d{2})?"
+_TIME_RE = re.compile(rf"^(?:{_CLOCK}|(?:sunrise|sunset)(?:\s*[+-]\s*{_CLOCK})?)$")
 
 _HEADER = (
     "# panels.yaml – erzeugt von der Home-Assistant-Integration 'NSPanel UI Config'\n"
@@ -160,12 +159,14 @@ class _Export:
         for key in sorted(RETAINED_UNSUPPORTED & set(out)):
             self.warn(
                 f"{wo}: '{key}' an {out.get('entity')} bleibt stehen, wird im neuen Backend aber "
-                "nicht ausgewertet (bedingte Sichtbarkeit gibt es dort nicht)."
+                "nicht ausgewertet."
             )
-        if isinstance(out.get("entity"), str) and out["entity"].startswith("service."):
+        ziel = out.get("entity")
+        if isinstance(ziel, str) and ziel.startswith("service.") and len(ziel.split(".")) != 3:
+            # ha_control.button_press verlangt genau service.<domain>.<action>, sonst nur ein Log-Fehler.
             self.warn(
-                f"{wo}: Service-Eintrag '{out['entity']}' – das neue Backend kennt keine "
-                "service.-Einträge, bitte durch ein Skript oder einen Button ersetzen."
+                f"{wo}: Service-Eintrag '{ziel}' – das neue Backend erwartet "
+                "service.<domain>.<action>, der Knopf bliebe wirkungslos."
             )
         return out
 
@@ -199,14 +200,9 @@ class _Export:
                         f"{stelle}: Kartentyp '{value}' gibt es im neuen Backend nicht – die Karte "
                         "wird dort abgelehnt und muss entfernt oder ersetzt werden."
                     )
-            if key == "navItem2" and wo == "Unterseite" and isinstance(value, dict):
-                out[key] = self.entity(value, f"{stelle} navItem2")   # seit Backend 4.8.6 wieder wirksam
-                continue
             if key in ("navItem1", "navItem2"):
-                self.warn(
-                    f"{stelle}: '{key}' entfällt – das neue Backend kennt eigene Blättertasten nur als "
-                    "navItem2 auf Unterseiten (ab 4.8.6)."
-                )
+                # Seit Backend 4.8.14 auf allen Karten wirksam (ha_cards.py, HACard.gen_nav).
+                out[key] = self.entity(value, f"{stelle} {key}")
                 continue
             if key == "cooldown":
                 self.warn(f"{stelle}: 'cooldown' entfällt – im neuen Backend ohne Wirkung.")
@@ -267,14 +263,11 @@ class _Export:
                 continue
             zeit = eintrag.get("time")
             neu = dict(eintrag)
-            if isinstance(zeit, str) and zeit.lower() in SUN_FALLBACK:
-                neu["time"] = SUN_FALLBACK[zeit.lower()]
+            if isinstance(zeit, str) and not _TIME_RE.match(zeit.strip()):
                 self.warn(
-                    f"{key}: '{zeit}' ersetzt durch {neu['time']} – Sonnenauf-/untergang kennt das "
-                    "neue Backend nicht, nur feste Uhrzeiten oder einen Sensor."
+                    f"{key}: Zeit '{zeit}' – das neue Backend nimmt nur HH:MM, HH:MM:SS oder "
+                    "sunrise/sunset mit optionalem Versatz an und lehnt die Datei sonst ab."
                 )
-            elif isinstance(zeit, str) and not _TIME_RE.match(zeit):
-                self.warn(f"{key}: Zeit '{zeit}' ist kein HH:MM – das neue Backend lehnt sie ab.")
             elif zeit is not None:
                 neu["time"] = str(zeit)
             out.append(neu)
@@ -414,7 +407,7 @@ def _card_back(card: Any, temp_unit: Any = None) -> Any:
             key = "supportedModes"
         if key == "qrCode":
             value = _strip_prefix(value)
-        if key in ("statusIcon1", "statusIcon2", "navItem2"):
+        if key in ("statusIcon1", "statusIcon2", "navItem1", "navItem2"):
             value = _entity_back(value)
         if key == "entities" and isinstance(value, list):
             value = [_entity_back(e) for e in value]
@@ -430,7 +423,7 @@ def panels_to_config_block(data: Any, panel_name: str | None = None) -> dict[str
 
     Umkehrung von ``build_panels_dict``, so weit sie eindeutig ist: Umbenennungen zurück, ``ha:``-Präfix
     ab, ``defaultCard`` zurück in die Ruheanzeige, ``temp_unit`` an die Thermostat-Karten. Was der Export
-    entfernt hat (navItem, cooldown, Sonnenzeiten), kommt natürlich nicht zurück. Ohne ``panel_name``
+    entfernt hat (cooldown, quiet), kommt natürlich nicht zurück. Ohne ``panel_name``
     oder bei unbekanntem Namen gilt das erste Panel.
     """
     if not isinstance(data, dict) or not isinstance(data.get("nspanels"), dict) or not data["nspanels"]:
